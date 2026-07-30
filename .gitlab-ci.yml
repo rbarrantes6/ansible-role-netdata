@@ -1,0 +1,28 @@
+---
+stages:
+  - lint
+  - test
+
+lint:
+  stage: lint
+  image: python:3.12-slim
+  before_script:
+    - pip install --no-cache-dir yamllint ansible-lint
+  script:
+    - yamllint .
+    - ansible-lint .
+
+molecule:
+  stage: test
+  # Requires a podman/docker-capable runner. Enable by tagging an
+  # appropriate runner; remove `when: manual` to run on every pipeline.
+  image: quay.io/ansible/molecule:latest
+  services:
+    - docker:dind
+  variables:
+    MOLECULE_NO_LOG: "false"
+  before_script:
+    - pip install --no-cache-dir molecule molecule-podman molecule-plugins[podman]
+  script:
+    - molecule test
+  when: manual

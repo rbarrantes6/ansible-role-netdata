@@ -1,0 +1,8 @@
+---
+- name: Converge
+  hosts: all
+  become: true
+  tasks:
+    - name: Include ansirole.netdata
+      ansible.builtin.include_role:
+        name: ansirole.netdata

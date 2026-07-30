@@ -1,0 +1,22 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+  tasks:
+    - name: Gather service facts
+      ansible.builtin.service_facts:
+
+    - name: Assert netdata service is running
+      ansible.builtin.assert:
+        that: services['netdata.service'].state == 'running'
+        fail_msg: "netdata service is not running"
+
+    - name: Stat netdata.conf
+      ansible.builtin.stat:
+        path: /etc/netdata/netdata.conf
+      register: netdata_conf_stat
+
+    - name: Assert netdata.conf was rendered
+      ansible.builtin.assert:
+        that: netdata_conf_stat.stat.exists
+        fail_msg: "/etc/netdata/netdata.conf was not created"

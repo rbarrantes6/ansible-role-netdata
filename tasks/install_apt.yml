@@ -1,0 +1,62 @@
+---
+# ------------------------------------------------------------
+# Install Netdata from the official APT repository (GPG verified)
+# ------------------------------------------------------------
+- name: Ensure apt prerequisites are installed
+  ansible.builtin.apt:
+    pkg:
+      - apt-transport-https
+      - gpg
+      - curl
+    state: present
+    update_cache: true
+  become: true
+
+- name: Get Netdata apt signing key
+  ansible.builtin.get_url:
+    url: https://repository.netdata.cloud/netdatabot.gpg.key
+    dest: /usr/share/keyrings/netdata-archive-keyring.asc
+    mode: "0644"
+    force: true
+  become: true
+
+- name: Read GPG key fingerprint
+  ansible.builtin.shell:
+    cmd: >-
+      set -o pipefail;
+      gpg --show-keys --with-fingerprint --with-colons
+      /usr/share/keyrings/netdata-archive-keyring.asc 2>/dev/null
+      | grep -m 1 fpr | awk -F: '{print $10}'
+    executable: /bin/bash
+  register: netdata_gpg_fingerprint
+  changed_when: false
+
+- name: Verify GPG key fingerprint
+  ansible.builtin.assert:
+    that: netdata_gpg_fingerprint.stdout | trim == netdata_apt_gpg_fingerprint
+    fail_msg: "Netdata APT GPG fingerprint mismatch (got '{{ netdata_gpg_fingerprint.stdout | trim }}')."
+    success_msg: "Netdata APT GPG fingerprint verified."
+
+- name: Ensure Netdata apt repository is present
+  ansible.builtin.apt_repository:
+    repo: >-
+      deb [signed-by=/usr/share/keyrings/netdata-archive-keyring.asc]
+      https://repository.netdata.cloud/repos/stable/{{ ansible_distribution | lower }}/
+      {{ ansible_distribution_release }}/
+    filename: netdata
+    update_cache: true
+    state: present
+  become: true
+
+- name: Ensure Netdata is installed
+  ansible.builtin.apt:
+    name: netdata
+    state: present
+  become: true
+
+- name: Ensure Netdata service is started and enabled
+  ansible.builtin.systemd:
+    name: netdata
+    state: started
+    enabled: true
+  become: true

@@ -1,0 +1,12 @@
+{{ ansible_managed | comment }}
+{% for section, options in netdata_conf.items() %}
+[{{ section }}]
+{% for key, value in options.items() %}
+{% if value is boolean %}
+    {{ key }} = {{ 'yes' if value else 'no' }}
+{% else %}
+    {{ key }} = {{ value }}
+{% endif %}
+{% endfor %}
+
+{% endfor %}

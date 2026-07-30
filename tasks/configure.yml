@@ -1,0 +1,246 @@
+---
+# ============================================================
+# Configure Netdata
+# ============================================================
+
+# ------------------------------------------------------------
+# Base configuration (netdata.conf, rendered from netdata_conf)
+# ------------------------------------------------------------
+- name: Apply netdata.conf
+  ansible.builtin.template:
+    src: netdata.conf.j2
+    dest: /etc/netdata/netdata.conf
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  notify: Restart Netdata
+
+# ------------------------------------------------------------
+# Alert notifications (optional — only when netdata_alert is set)
+# ------------------------------------------------------------
+- name: Configure alert notifications
+  when: netdata_alert | length > 0
+  become: true
+  block:
+    - name: Check if alert conf file exists
+      ansible.builtin.stat:
+        path: /etc/netdata/health_alarm_notify.conf
+      register: netdata_alert_file
+
+    - name: Create alert conf file if needed
+      ansible.builtin.copy:
+        src: /usr/lib/netdata/conf.d/health_alarm_notify.conf
+        dest: /etc/netdata/health_alarm_notify.conf
+        remote_src: true
+      when: not netdata_alert_file.stat.exists
+
+    - name: Configure RocketChat notification lines
+      ansible.builtin.lineinfile:
+        path: /etc/netdata/health_alarm_notify.conf
+        regexp: "{{ item.regexp }}"
+        line: "{{ item.line }}"
+      loop:
+        - key: send_rocketchat
+          regexp: "^.*SEND_ROCKETCHAT=.*$"
+          line: "SEND_ROCKETCHAT=\"{{ netdata_alert.send_rocketchat | default('') }}\""
+        - key: rocketchat_webhook_url
+          regexp: "^.*ROCKETCHAT_WEBHOOK_URL=.*$"
+          line: "ROCKETCHAT_WEBHOOK_URL=\"{{ netdata_alert.rocketchat_webhook_url | default('') }}\""
+        - key: recipient_rocketchat
+          regexp: "^.*DEFAULT_RECIPIENT_ROCKETCHAT=.*$"
+          line: "DEFAULT_RECIPIENT_ROCKETCHAT=\"{{ netdata_alert.recipient_rocketchat | default('') }}\""
+      when: netdata_alert[item.key] is defined
+      loop_control:
+        label: "{{ item.key }}"
+
+# ------------------------------------------------------------
+# Python packages (for python.d collectors, e.g. pandas)
+# ------------------------------------------------------------
+- name: Install python3 packages for collectors
+  when: netdata_pip_packages | length > 0
+  become: true
+  block:
+    - name: Ensure python3-pip is installed
+      ansible.builtin.apt:
+        name: python3-pip
+        state: present
+        update_cache: true
+
+    - name: Install pip packages
+      ansible.builtin.pip:
+        name: "{{ item }}"
+        state: present
+        executable: pip3
+        extra_args: "{{ '--break-system-packages' if netdata_pip_break_system_packages | bool else omit }}"
+      loop: "{{ netdata_pip_packages }}"
+
+# ------------------------------------------------------------
+# Health alerts -> /etc/netdata/health.d/
+# ------------------------------------------------------------
+- name: Deploy health alert configs
+  ansible.builtin.copy:
+    src: "{{ (netdata_files_basedir ~ '/' ~ item.src) if (netdata_files_basedir | length > 0 and not item.src.startswith('/')) else item.src }}"
+    dest: "/etc/netdata/health.d/{{ item.dest | default(item.src | basename) }}"
+    mode: "{{ item.mode | default('0644') }}"
+    owner: "{{ item.owner | default(omit) }}"
+    group: "{{ item.group | default(omit) }}"
+  become: true
+  loop: "{{ netdata_health_alerts }}"
+  loop_control:
+    label: "{{ item.dest | default(item.src | basename) }}"
+  notify: Reload Netdata Health
+
+# ------------------------------------------------------------
+# go.d collectors -> /etc/netdata/go.d/
+# ------------------------------------------------------------
+- name: Deploy go.d collector configs
+  ansible.builtin.copy:
+    src: "{{ (netdata_files_basedir ~ '/' ~ item.src) if (netdata_files_basedir | length > 0 and not item.src.startswith('/')) else item.src }}"
+    dest: "/etc/netdata/go.d/{{ item.dest | default(item.src | basename) }}"
+    mode: "{{ item.mode | default('0644') }}"
+    owner: "{{ item.owner | default(omit) }}"
+    group: "{{ item.group | default(omit) }}"
+  become: true
+  loop: "{{ netdata_go_collectors }}"
+  loop_control:
+    label: "{{ item.dest | default(item.src | basename) }}"
+  notify: Restart Netdata
+
+# ------------------------------------------------------------
+# python.d collectors -> /etc/netdata/python.d/ (+ enable)
+# ------------------------------------------------------------
+- name: Configure python.d collectors
+  when: netdata_python_collectors | length > 0
+  become: true
+  block:
+    - name: Check if python.d.conf exists
+      ansible.builtin.stat:
+        path: /etc/netdata/python.d.conf
+      register: netdata_python_conf_file
+
+    - name: Create python.d.conf if needed
+      ansible.builtin.copy:
+        src: /usr/lib/netdata/conf.d/python.d.conf
+        dest: /etc/netdata/python.d.conf
+        remote_src: true
+      when: not netdata_python_conf_file.stat.exists
+
+    - name: Enable python.d collectors
+      ansible.builtin.lineinfile:
+        path: /etc/netdata/python.d.conf
+        regexp: "^.*{{ item.name }}:.*$"
+        line: "{{ item.name }}: yes"
+      loop: "{{ netdata_python_collectors }}"
+      loop_control:
+        label: "{{ item.name }}"
+      notify: Restart Netdata
+
+    - name: Deploy python.d collector configs
+      ansible.builtin.copy:
+        src: "{{ (netdata_files_basedir ~ '/' ~ item.src) if (netdata_files_basedir | length > 0 and not item.src.startswith('/')) else item.src }}"
+        dest: "/etc/netdata/python.d/{{ item.dest | default(item.src | basename) }}"
+        mode: "{{ item.mode | default('0644') }}"
+        owner: "{{ item.owner | default(omit) }}"
+        group: "{{ item.group | default(omit) }}"
+      loop: "{{ netdata_python_collectors }}"
+      loop_control:
+        label: "{{ item.dest | default(item.src | basename) }}"
+      notify: Restart Netdata
+
+# ------------------------------------------------------------
+# charts.d plugins -> /usr/libexec/netdata/charts.d/ (+ enable)
+# ------------------------------------------------------------
+- name: Configure charts.d plugins
+  when: netdata_charts_d_plugins | length > 0
+  become: true
+  block:
+    - name: Enable charts.d
+      ansible.builtin.lineinfile:
+        path: /etc/netdata/netdata.conf
+        search_string: '# charts.d = yes'
+        line: "charts.d = yes"
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart Netdata
+
+    - name: Deploy charts.d plugins
+      ansible.builtin.copy:
+        src: "{{ (netdata_files_basedir ~ '/' ~ item.src) if (netdata_files_basedir | length > 0 and not item.src.startswith('/')) else item.src }}"
+        dest: "/usr/libexec/netdata/charts.d/{{ item.dest | default(item.src | basename) }}"
+        mode: "{{ item.mode | default('0755') }}"
+        owner: "{{ item.owner | default(omit) }}"
+        group: "{{ item.group | default(omit) }}"
+      loop: "{{ netdata_charts_d_plugins }}"
+      loop_control:
+        label: "{{ item.dest | default(item.src | basename) }}"
+      notify: Restart Netdata
+
+# ------------------------------------------------------------
+# Helper scripts -> /usr/local/bin/
+# ------------------------------------------------------------
+- name: Deploy helper scripts
+  ansible.builtin.copy:
+    src: "{{ (netdata_files_basedir ~ '/' ~ item.src) if (netdata_files_basedir | length > 0 and not item.src.startswith('/')) else item.src }}"
+    dest: "/usr/local/bin/{{ item.dest | default(item.src | basename) }}"
+    mode: "{{ item.mode | default('0755') }}"
+    owner: "{{ item.owner | default(omit) }}"
+    group: "{{ item.group | default(omit) }}"
+  become: true
+  loop: "{{ netdata_scripts }}"
+  loop_control:
+    label: "{{ item.dest | default(item.src | basename) }}"
+
+# ------------------------------------------------------------
+# Arbitrary extra files (explicit dest)
+# ------------------------------------------------------------
+- name: Deploy extra custom files
+  ansible.builtin.copy:
+    src: "{{ (netdata_files_basedir ~ '/' ~ item.src) if (netdata_files_basedir | length > 0 and not item.src.startswith('/')) else item.src }}"
+    dest: "{{ item.dest }}"
+    mode: "{{ item.mode | default('0644') }}"
+    owner: "{{ item.owner | default(omit) }}"
+    group: "{{ item.group | default(omit) }}"
+  become: true
+  loop: "{{ netdata_extra_files }}"
+  loop_control:
+    label: "{{ item.dest }}"
+
+# ------------------------------------------------------------
+# Cron jobs
+# ------------------------------------------------------------
+- name: Install Netdata cron jobs
+  ansible.builtin.cron:
+    name: "{{ item.name }}"
+    job: "{{ item.job }}"
+    minute: "{{ item.minute | default('*') }}"
+    hour: "{{ item.hour | default('*') }}"
+    day: "{{ item.day | default('*') }}"
+    month: "{{ item.month | default('*') }}"
+    weekday: "{{ item.weekday | default('*') }}"
+    user: "{{ item.user | default('root') }}"
+    state: present
+  become: true
+  loop: "{{ netdata_cron_jobs }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+# ------------------------------------------------------------
+# Claim to Netdata Cloud
+# ------------------------------------------------------------
+# The apt method never claims during install, so claim once when a token
+# is present. The kickstart method already claimed inline; only re-claim
+# there when netdata_reclaim is requested.
+- name: Claim node to Netdata Cloud
+  ansible.builtin.shell:
+    cmd: >-
+      netdata-claim.sh
+      -url={{ netdata_claim.url | default('https://app.netdata.cloud') }}
+      -token={{ netdata_claim.token }}
+      -rooms={{ netdata_claim.rooms | default('') }}
+  become: true
+  when:
+    - (netdata_claim.token | default('')) | length > 0
+    - (netdata_install_method == 'apt') or (netdata_reclaim | bool)
+  notify: Restart Netdata

@@ -1,0 +1,15 @@
+---
+# ============================================================
+# ansirole.netdata — install & configure the Netdata agent
+# ============================================================
+
+- name: Validate install method
+  ansible.builtin.assert:
+    that: netdata_install_method in ['kickstart', 'apt']
+    fail_msg: "netdata_install_method must be 'kickstart' or 'apt' (got '{{ netdata_install_method }}')"
+
+- name: Install Netdata
+  ansible.builtin.include_tasks: "install_{{ netdata_install_method }}.yml"
+
+- name: Configure Netdata
+  ansible.builtin.include_tasks: configure.yml

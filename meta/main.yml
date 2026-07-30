@@ -1,0 +1,26 @@
+---
+galaxy_info:
+  namespace: ansirole
+  role_name: netdata
+  author: ansirole
+  description: >-
+    Install and configure the Netdata agent on any node — standalone
+    hostgroups or clustered nodes (e.g. Patroni). Database/PostgreSQL and
+    Barman specifics are gated behind role capability flags.
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - focal
+        - jammy
+        - noble
+  galaxy_tags:
+    - monitoring
+    - netdata
+    - observability
+
+# This role has no role dependencies. It optionally uses the
+# community.postgresql collection (only when netdata_role_postgres and
+# netdata_role_master are true, for the DB migration views).
+dependencies: []

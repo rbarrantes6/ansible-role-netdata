@@ -1,0 +1,93 @@
+---
+# ============================================================
+# ansirole.netdata — generic Netdata agent role
+# ============================================================
+
+# ------------------------------------------------------------
+# Installation
+# ------------------------------------------------------------
+# How to install the agent:
+#   kickstart -> official get.netdata.cloud/kickstart.sh (claims inline)
+#   apt       -> official Netdata APT repo with GPG verification
+netdata_install_method: kickstart
+
+# APT repo GPG fingerprint (only used when netdata_install_method == 'apt')
+netdata_apt_gpg_fingerprint: "6E155DC153906B73765A74A99DD4A74CECFA8F4F"
+
+# ------------------------------------------------------------
+# Netdata Cloud claim (REQUIRED to claim — provide via inventory)
+# ------------------------------------------------------------
+# netdata_claim:
+#   url: "https://app.netdata.cloud"
+#   token: "<token>"     # vault-encrypt in inventory
+#   rooms: "<room-ids>"  # comma separated
+netdata_claim: {}
+
+# Force (re)claim on every run. The kickstart install claims inline, so
+# this is off by default; the apt method always claims once when a token
+# is provided. Enable to (re)assign the node to different rooms/space.
+netdata_reclaim: false
+
+# ------------------------------------------------------------
+# netdata.conf (data-driven: rendered from this dict)
+# ------------------------------------------------------------
+# Any valid netdata.conf section/option. Overriding this variable REPLACES
+# the whole dict (no deep merge), so redeclare the sections you need.
+netdata_conf:
+  global:
+    run as user: netdata
+  db:
+    dbengine multihost disk space MB: 10240
+    dbengine page cache size MB: 32
+  web:
+    listen backlog: 4096
+    default port: 19999
+    bind to: "127.0.0.1"
+
+# ------------------------------------------------------------
+# Alert notifications (optional — health_alarm_notify.conf)
+# ------------------------------------------------------------
+# Leave empty to skip. Keys map to the RocketChat notifier:
+# netdata_alert:
+#   send_rocketchat: "YES"
+#   rocketchat_webhook_url: "<url>"
+#   recipient_rocketchat: "<channel>"
+netdata_alert: {}
+
+# ------------------------------------------------------------
+# Custom file deployment (hybrid: categories + extra)
+# ------------------------------------------------------------
+# All lists empty by default → a bare install applies only the base agent.
+# Every item: { src, dest?, mode?, owner?, group? }.
+# When set (non-empty), netdata_files_basedir is prefixed to every
+# non-absolute item.src.
+netdata_files_basedir: ""
+
+# -> /etc/netdata/health.d/<dest|basename>         (triggers health reload)
+netdata_health_alerts: []
+# -> /etc/netdata/go.d/<dest|basename>             (triggers service restart)
+netdata_go_collectors: []
+# -> /etc/netdata/python.d/<dest|basename>
+#    item.name (required) is enabled in python.d.conf ("<name>: yes")
+netdata_python_collectors: []
+# -> /usr/libexec/netdata/charts.d/<dest|basename> (enables "charts.d = yes")
+netdata_charts_d_plugins: []
+# -> /usr/local/bin/<dest|basename>                (mode 0755)
+netdata_scripts: []
+# fully custom: item.dest is REQUIRED (absolute path)
+netdata_extra_files: []
+
+# ------------------------------------------------------------
+# Python packages (for python.d collectors, e.g. pandas)
+# ------------------------------------------------------------
+netdata_pip_packages: []
+# PEP 668 distros (Debian 12+ / Ubuntu 23.04+, Python >= 3.11) mark the
+# system Python as externally managed; pip refuses system-wide installs
+# without this override. Older targets leave it off.
+netdata_pip_break_system_packages: "{{ ansible_python_version is version('3.11', '>=') }}"
+
+# ------------------------------------------------------------
+# Cron jobs
+# ------------------------------------------------------------
+# Each item: { name, job, minute?, hour?, day?, month?, weekday?, user? }
+netdata_cron_jobs: []

@@ -1,0 +1,10 @@
+---
+profile: production
+
+exclude_paths:
+  - .github/
+  - molecule/
+
+skip_list:
+  - command-instead-of-shell  # kickstart pipe requires shell
+  - risky-shell-pipe          # kickstart curl | sh is intentional

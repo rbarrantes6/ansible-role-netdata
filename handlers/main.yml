@@ -1,0 +1,12 @@
+---
+- name: Restart Netdata
+  ansible.builtin.systemd:
+    name: netdata
+    state: restarted
+    enabled: true
+  become: true
+
+- name: Reload Netdata Health
+  ansible.builtin.command:
+    cmd: netdatacli reload-health
+  become: true
