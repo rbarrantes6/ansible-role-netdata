@@ -6,7 +6,21 @@
     enabled: true
   become: true
 
-- name: Reload Netdata Health
+# netdatacli talks to the agent over /run/netdata/netdata.pipe, which is only
+# created once the agent has finished initializing — dbengine load can take
+# well over a minute on a busy node. systemctl returns as soon as the process
+# is spawned, so wait for the socket instead of racing it.
+- name: Wait for the Netdata control socket
+  ansible.builtin.wait_for:
+    path: /run/netdata/netdata.pipe
+    state: present
+    timeout: 120
+  become: true
+  listen: Reload Netdata Health
+
+- name: Reload Netdata health configuration
   ansible.builtin.command:
     cmd: netdatacli reload-health
   become: true
+  changed_when: true
+  listen: Reload Netdata Health
