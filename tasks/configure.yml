@@ -149,22 +149,15 @@
       notify: Restart Netdata
 
 # ------------------------------------------------------------
-# charts.d plugins -> /usr/libexec/netdata/charts.d/ (+ enable)
+# charts.d plugins -> /usr/libexec/netdata/charts.d/
 # ------------------------------------------------------------
+# "charts.d = yes" is injected into the [plugins] section by
+# templates/netdata.conf.j2 whenever this list is non-empty — patching the
+# rendered file afterwards cannot place the option in the right section.
 - name: Configure charts.d plugins
   when: netdata_charts_d_plugins | length > 0
   become: true
   block:
-    - name: Enable charts.d
-      ansible.builtin.lineinfile:
-        path: /etc/netdata/netdata.conf
-        search_string: '# charts.d = yes'
-        line: "charts.d = yes"
-        owner: root
-        group: root
-        mode: "0644"
-      notify: Restart Netdata
-
     - name: Deploy charts.d plugins
       ansible.builtin.copy:
         src: "{{ (netdata_files_basedir ~ '/' ~ item.src) if (netdata_files_basedir | length > 0 and not item.src.startswith('/')) else item.src }}"

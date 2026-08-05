@@ -2,17 +2,29 @@
 # ------------------------------------------------------------
 # Install Netdata via the official kickstart script (claims inline)
 # ------------------------------------------------------------
+- name: Check whether Netdata is already installed
+  ansible.builtin.command:
+    cmd: netdata -v
+  register: netdata_version
+  changed_when: false
+  failed_when: false
+  become: true
+
+# The kickstart script takes minutes and restarts the agent, so only run it
+# when the agent is missing — or when a reinstall is explicitly requested.
 - name: Install Netdata via kickstart
   ansible.builtin.shell:
     cmd: >-
       curl https://get.netdata.cloud/kickstart.sh > /tmp/netdata-kickstart.sh &&
-      sh /tmp/netdata-kickstart.sh --dont-wait --reinstall --stable-channel --no-updates
+      sh /tmp/netdata-kickstart.sh --dont-wait --stable-channel --no-updates
+      {% if netdata_force_reinstall | bool %}--reinstall{% endif %}
       {% if (netdata_claim.token | default('')) | length > 0 %}
       --claim-url {{ netdata_claim.url | default('https://app.netdata.cloud') }}
       --claim-token {{ netdata_claim.token }}
       {% if (netdata_claim.rooms | default('')) | length > 0 %}--claim-rooms {{ netdata_claim.rooms }}{% endif %}
       {% endif %}
   become: true
+  when: netdata_force_reinstall | bool or netdata_version.rc != 0
 
 - name: Cleanup installation script
   ansible.builtin.file:

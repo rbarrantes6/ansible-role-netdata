@@ -14,6 +14,11 @@ netdata_install_method: kickstart
 # APT repo GPG fingerprint (only used when netdata_install_method == 'apt')
 netdata_apt_gpg_fingerprint: "6E155DC153906B73765A74A99DD4A74CECFA8F4F"
 
+# Re-run the kickstart installer with --reinstall even when the agent is
+# already present. Off by default: the installer takes minutes and restarts
+# the agent, so repeat runs skip it entirely.
+netdata_force_reinstall: false
+
 # ------------------------------------------------------------
 # Netdata Cloud claim (REQUIRED to claim — provide via inventory)
 # ------------------------------------------------------------

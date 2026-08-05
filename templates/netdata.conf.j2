@@ -1,5 +1,15 @@
 {{ ansible_managed | comment }}
-{% for section, options in netdata_conf.items() %}
+{#
+  Deploying charts.d plugins is meaningless unless the charts.d plugin itself
+  is enabled. Do it here: patching the rendered file afterwards cannot place
+  the option inside the [plugins] section.
+#}
+{% if netdata_charts_d_plugins | length > 0 %}
+{% set _netdata_conf = netdata_conf | combine({'plugins': {'charts.d': true}}, recursive=true) %}
+{% else %}
+{% set _netdata_conf = netdata_conf %}
+{% endif %}
+{% for section, options in _netdata_conf.items() %}
 [{{ section }}]
 {% for key, value in options.items() %}
 {% if value is boolean %}

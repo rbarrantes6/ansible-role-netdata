@@ -22,12 +22,17 @@ database node with engine-specific monitoring.
 - `apt` — official Netdata APT repository with GPG fingerprint verification;
   the node is claimed in a separate step when `netdata_claim.token` is set.
 
+The kickstart installer takes minutes and restarts the agent, so it is skipped
+when the agent is already present. Set `netdata_force_reinstall: true` to run
+it anyway (with `--reinstall`), e.g. to move a node to a different channel.
+
 ## Role variables
 
 ### Base
 
 ```yaml
 netdata_install_method: kickstart      # or 'apt'
+netdata_force_reinstall: false         # re-run kickstart --reinstall anyway
 
 netdata_claim:                         # required to claim; omit to skip
   url: "https://app.netdata.cloud"
